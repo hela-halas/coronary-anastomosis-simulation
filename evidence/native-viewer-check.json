@@ -1,0 +1,9 @@
+{
+  "renderer": "Newton OpenGL",
+  "feedback_all_presets": true,
+  "reset": true,
+  "topology_switch": true,
+  "backward_scrub": true,
+  "play": true,
+  "pause": true
+}

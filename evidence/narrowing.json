@@ -1,0 +1,155 @@
+{
+  "feedback_frame": 89,
+  "feedback_measurement": 4.958720672653001,
+  "alignment_gap_mm": 0.6447402238845825,
+  "final_gap_mm": 0.0663859099149704,
+  "gap_reduction": 0.8970346450805664,
+  "near_side_gap_mm": 0.06598447263240814,
+  "regional_gap_mm": {
+    "heel": 0.07101646065711975,
+    "toe": 0.05997137725353241,
+    "near side": 0.06598447263240814,
+    "far side": 0.06908100843429565
+  },
+  "opening_axial_mismatch_mm": 0.0,
+  "baseline_lumen_min_mm2": 6.779810172047501,
+  "lumen_min_mm2": 4.029283468497497,
+  "lumen_min_location": {
+    "branch": "graft",
+    "station_mm": 3.43,
+    "area_mm2": 4.029283468497497
+  },
+  "baseline_slices": [
+    {
+      "branch": "target",
+      "station_mm": -5.07,
+      "area_mm2": 6.9724659492945005
+    },
+    {
+      "branch": "target",
+      "station_mm": -4.25,
+      "area_mm2": 6.9724669760955
+    },
+    {
+      "branch": "target",
+      "station_mm": -3.51,
+      "area_mm2": 6.9724662648199995
+    },
+    {
+      "branch": "target",
+      "station_mm": 3.51,
+      "area_mm2": 6.972465733527501
+    },
+    {
+      "branch": "target",
+      "station_mm": 4.25,
+      "area_mm2": 6.972466060456499
+    },
+    {
+      "branch": "target",
+      "station_mm": 5.07,
+      "area_mm2": 6.9724647903485
+    },
+    {
+      "branch": "graft",
+      "station_mm": 3.17,
+      "area_mm2": 6.920913207539999
+    },
+    {
+      "branch": "graft",
+      "station_mm": 3.43,
+      "area_mm2": 6.8646861081665005
+    },
+    {
+      "branch": "graft",
+      "station_mm": 3.72,
+      "area_mm2": 6.8065613128199995
+    },
+    {
+      "branch": "graft",
+      "station_mm": 4.59,
+      "area_mm2": 6.779810172047501
+    },
+    {
+      "branch": "graft",
+      "station_mm": 5.21,
+      "area_mm2": 7.023613919504003
+    }
+  ],
+  "final_slices": [
+    {
+      "branch": "target",
+      "station_mm": -5.07,
+      "area_mm2": 7.008101652902502
+    },
+    {
+      "branch": "target",
+      "station_mm": -4.25,
+      "area_mm2": 6.992962281254
+    },
+    {
+      "branch": "target",
+      "station_mm": -3.51,
+      "area_mm2": 6.9421654757155
+    },
+    {
+      "branch": "target",
+      "station_mm": 3.51,
+      "area_mm2": 6.9641456156585
+    },
+    {
+      "branch": "target",
+      "station_mm": 4.25,
+      "area_mm2": 6.965482726388001
+    },
+    {
+      "branch": "target",
+      "station_mm": 5.07,
+      "area_mm2": 6.964914044277501
+    },
+    {
+      "branch": "graft",
+      "station_mm": 3.17,
+      "area_mm2": 4.107761032149499
+    },
+    {
+      "branch": "graft",
+      "station_mm": 3.43,
+      "area_mm2": 4.029283468497497
+    },
+    {
+      "branch": "graft",
+      "station_mm": 3.72,
+      "area_mm2": 4.0628390357600015
+    },
+    {
+      "branch": "graft",
+      "station_mm": 4.59,
+      "area_mm2": 5.098332976256999
+    },
+    {
+      "branch": "graft",
+      "station_mm": 5.21,
+      "area_mm2": 5.8573098867965
+    }
+  ],
+  "invalid_slices": 0,
+  "settled_angle_deg": 46.05776979400883,
+  "min_deformed_volume_ratio": 0.6787033688835448,
+  "overlap_probe_count": 0,
+  "target_far_wall_clearance_mm": 2.305720354247716,
+  "reference_angle_deg": 45.0,
+  "parallel_error_deg": 0.0,
+  "min_rest_tetra_volume_mm3": 1.613080670705809e-05,
+  "initial_overlap_probe_count": 0,
+  "preset": "narrowing",
+  "solver": "Newton SolverVBD",
+  "newton_version": "1.2.1",
+  "timestep_s": 0.0020833333333333333,
+  "fps": 30,
+  "iterations": 12,
+  "substeps": 16,
+  "particle_contact_radius_mm": 0.055,
+  "seam_stiffness_n_per_m": 14,
+  "seam_rest_length_mm": 0.055
+}

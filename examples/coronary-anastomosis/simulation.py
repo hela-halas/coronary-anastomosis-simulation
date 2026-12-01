@@ -1,0 +1,201 @@
+"""Record Newton VBD wall deformation for the four teaching presets."""
+
+import argparse
+import json
+from pathlib import Path
+
+import newton
+import numpy as np
+import warp as wp
+
+from geometry import APPROACH, build
+from measurements import measurements, validate, geometry_summary
+
+PRESETS = ("nominal", "mismatch", "gap", "narrowing")
+FPS = 30
+PHASE_FRAMES = (0, 32, 40, 57)
+FRAMES = 105
+CONTACT_RADIUS_MM = 0.055
+
+
+@wp.kernel
+def move_support(
+    positions: wp.array(dtype=wp.vec3),
+    rest: wp.array(dtype=wp.vec3),
+    indices: wp.array(dtype=wp.int32),
+    offset: wp.vec3,
+):
+    i = indices[wp.tid()]
+    positions[i] = rest[i] + offset
+
+
+def smooth(start, stop, frame):
+    t = np.clip((frame - start) / (stop - start), 0.0, 1.0)
+    return t**2 * (3.0 - 2.0 * t)
+
+
+class Simulation:
+    def __init__(self, preset, substeps):
+        self.target, self.graft, self.regions = build(mismatch=preset == "mismatch", lifted_lip=preset == "gap")
+        self.preset = preset
+        self.substeps = substeps
+        self.dt = 1 / (FPS * substeps)
+        self.offset = len(self.target.points)
+        self.rest = np.concatenate([self.target.points, self.graft.points])
+        builder = newton.ModelBuilder(gravity=0)
+        for wall in (self.target, self.graft):
+            builder.add_soft_mesh(
+                pos=wp.vec3(0), rot=wp.quat_identity(), scale=0.001, vel=wp.vec3(0),
+                vertices=wall.points.tolist(), indices=wall.tetrahedra.ravel().tolist(),
+                density=1000, k_mu=28000, k_lambda=70000, k_damp=0.0003,
+                particle_radius=CONTACT_RADIUS_MM / 1000,
+            )
+        self.graft_fixed = self.graft.fixed + self.offset
+        for index in np.concatenate([self.target.fixed, self.graft_fixed]):
+            builder.particle_mass[int(index)] = 0.0
+        for a, b in zip(self.target.rim, self.graft.rim + self.offset):
+            builder.add_spring(int(a), int(b), 0, 0, 0)
+        # Hidden, paired forces stage a localized pinch in one graft segment.
+        if preset == "narrowing":
+            for ring in self.graft.rings[9:12]:
+                a, b = ring[[4, 20]] + self.offset
+                builder.add_spring(int(a), int(b), 0, 0, 0)
+        self.count = len(self.target.rim)
+        self.rest_length = np.array(builder.spring_rest_length, dtype=np.float32)
+        builder.color()
+        self.model = builder.finalize(device="cuda:0")
+        self.model.soft_contact_ke = 180
+        self.model.soft_contact_kd = 0.00005
+        self.model.soft_contact_mu = 0.12
+        self.solver = newton.solvers.SolverVBD(
+            self.model, iterations=12, particle_enable_self_contact=True,
+            particle_self_contact_radius=CONTACT_RADIUS_MM / 1000,
+            particle_self_contact_margin=0.18 / 1000,
+            particle_rest_shape_contact_exclusion_radius=0.12 / 1000,
+        )
+        self.states = [self.model.state(), self.model.state()]
+        self.control = self.model.control()
+        self.contacts = self.model.contacts()
+        self.support = wp.array(self.graft_fixed, dtype=wp.int32, device=self.model.device)
+
+    def schedule(self, frame):
+        support_progress = smooth(5, 30, frame)
+        # Leave a small clearance at the aligned pose so closing the gap is
+        # visibly attributable to seam loading.
+        offset = support_progress * (-APPROACH + [0, 0, 1.15])
+        indices = np.arange(self.count)
+        # Toe is sample 12 and heel is sample 28 on the square parameter loop.
+        distance = np.minimum(np.abs(indices - 12), np.abs(indices - 28))
+        distance = np.minimum(distance, self.count - np.maximum(
+            np.abs(indices - 12), np.abs(indices - 28)))
+        phase_start = 37 + 3 * distance
+        t = np.clip((frame - phase_start) / 11, 0, 1)
+        active = t * t * (3 - 2 * t)
+        if self.preset == "gap":
+            active[self.regions == 2] = 0
+        pinch = smooth(74, 96, frame)
+        springs = len(self.rest_length)
+        stiffness = np.full(springs, 23 * pinch, dtype=np.float32)
+        stiffness[:self.count] = 14 * active
+        lengths = self.rest_length.copy()
+        lengths[:self.count] = CONTACT_RADIUS_MM / 1000
+        lengths[self.count:] *= 1 - 0.77 * pinch
+        self.model.spring_stiffness.assign(stiffness)
+        self.model.spring_damping.assign(stiffness * 0.00016)
+        self.model.spring_rest_length.assign(lengths)
+        return wp.vec3(*(offset / 1000)), active
+
+    def record(self):
+        # Two separate graph captures keep the state buffers fixed for each
+        # exchange, so render cadence does not constrain solver substeps.
+        graphs = []
+        for first, second in (self.states, self.states[::-1]):
+            with wp.ScopedCapture(device=self.model.device) as capture:
+                first.clear_forces()
+                self.solver.step(first, second, self.control, self.contacts, self.dt)
+            graphs.append(capture.graph)
+        parity = 0
+        frames = [self.rest.astype(np.float32)]
+        closures = [np.zeros(self.count, dtype=np.float32)]
+        for frame in range(1, FRAMES):
+            for step in range(self.substeps):
+                offset, active = self.schedule(frame - 1 + (step + 1) / self.substeps)
+                wp.launch(move_support, len(self.support), inputs=[
+                    self.states[parity].particle_q, self.model.particle_q, self.support, offset,
+                ], device=self.model.device)
+                wp.capture_launch(graphs[parity])
+                parity = 1 - parity
+            points = self.states[parity].particle_q.numpy() * 1000
+            if not np.isfinite(points).all():
+                raise RuntimeError(f"{self.preset} diverged at frame {frame}")
+            frames.append(points)
+            closures.append(active.astype(np.float32))
+        return np.stack(frames), np.stack(closures)
+
+
+def run(output, preset, substeps, name):
+    sim = Simulation(preset, substeps)
+    frames, active = sim.record()
+    report = measurements(sim.target, sim.graft, sim.regions, frames, PHASE_FRAMES, preset)
+    report.update(geometry_summary(sim.target, sim.graft))
+    report.update(preset=preset, solver="Newton SolverVBD", newton_version=newton.__version__,
+                  timestep_s=sim.dt, fps=FPS, iterations=12, substeps=substeps,
+                  particle_contact_radius_mm=CONTACT_RADIUS_MM, seam_stiffness_n_per_m=14,
+                  seam_rest_length_mm=CONTACT_RADIUS_MM)
+    if name == preset:
+        np.savez_compressed(
+            output / f"{preset}-vessels.npz",
+            target_points_mm=sim.target.points, graft_points_mm=sim.graft.points,
+            target_tetrahedra=sim.target.tetrahedra, graft_tetrahedra=sim.graft.tetrahedra,
+            target_faces=sim.target.faces, graft_faces=sim.graft.faces,
+            target_inner_faces=sim.target.inner_faces, graft_inner_faces=sim.graft.inner_faces,
+            target_rim=sim.target.rim, graft_rim=sim.graft.rim, regions=sim.regions,
+            target_support=sim.target.fixed, graft_support=sim.graft.fixed,
+        )
+    np.savez_compressed(output / f"{name}.npz", frames=frames, active=active, fps=FPS,
+                        phases=PHASE_FRAMES, target_faces=sim.target.faces,
+                        graft_faces=sim.graft.faces + sim.offset, target_rim=sim.target.rim,
+                        graft_rim=sim.graft.rim + sim.offset, regions=sim.regions)
+    (output / f"{name}.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    print(json.dumps({key: report[key] for key in (
+        "preset", "final_gap_mm", "near_side_gap_mm", "lumen_min_mm2", "baseline_lumen_min_mm2",
+        "settled_angle_deg", "min_deformed_volume_ratio", "overlap_probe_count",
+        "target_far_wall_clearance_mm",
+    )}), flush=True)
+    return frames, report
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, default=Path("/output"))
+    parser.add_argument("--preset", choices=PRESETS)
+    parser.add_argument("--substeps", type=int, default=16)
+    parser.add_argument("--validate", action="store_true")
+    args = parser.parse_args()
+    if args.substeps < 1:
+        parser.error("--substeps must be positive")
+    if args.preset and args.validate:
+        parser.error("--validate runs all presets")
+    args.output.mkdir(parents=True, exist_ok=True)
+    wp.init()
+    reports = {}
+    for preset in ([args.preset] if args.preset else PRESETS):
+        _, reports[preset] = run(args.output, preset, args.substeps, preset)
+    if args.validate:
+        with np.load(args.output / "nominal.npz") as archive:
+            nominal = archive["frames"]
+        for name, substeps in (("nominal-repeat-2", args.substeps),
+                               ("nominal-repeat-3", args.substeps),
+                               ("nominal-half-step", 2 * args.substeps)):
+            frames, report = run(args.output, "nominal", substeps, name)
+            report["max_delta_from_nominal_mm"] = float(np.abs(frames - nominal).max())
+            reports[name] = report
+        result = validate(reports)
+        (args.output / "validation.json").write_text(json.dumps(result, indent=2) + "\n")
+        print(json.dumps(result, indent=2), flush=True)
+        if not all(result.values()):
+            raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

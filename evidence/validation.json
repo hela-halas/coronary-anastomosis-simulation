@@ -1,0 +1,14 @@
+{
+  "rest_geometry": true,
+  "nominal_seam_gap_reduction": true,
+  "nominal_lumen_retention": true,
+  "nominal_settled_angle": true,
+  "nominal_no_inverted_tetrahedra": true,
+  "nominal_far_wall_clear": true,
+  "all_presets_positive_tetrahedra": true,
+  "nominal_repeatability": true,
+  "opening_mismatch": true,
+  "residual_gap": true,
+  "lumen_narrowing": true,
+  "closed_slice_contours": true
+}
