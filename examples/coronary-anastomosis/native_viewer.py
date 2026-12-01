@@ -32,8 +32,13 @@ def run(viewer, clips, args):
     scale = 0.1
     viewer.set_model(ModelBuilder(gravity=0).finalize(device="cpu"))
     viewer.renderer.set_title("Coronary anastomosis | Newton")
-    viewer.set_camera(wp.vec3(-0.62, -2.45, 1.54), pitch=-25, yaw=82)
-    viewer.camera.look_at(wp.vec3(-0.28, 0, 0.25))
+    def focus_seam(enabled):
+        eye, center = ((0.04, -1.22, 0.66), (0.0, 0.0, 0.24)) if enabled else (
+            (-0.50, -2.60, 1.40), (-0.28, 0.0, 0.25))
+        viewer.set_camera(wp.vec3(*eye), pitch=-25, yaw=82)
+        viewer.camera.look_at(wp.vec3(*center))
+
+    focus_seam(False)
 
     case, frame, finding, region = 0, 0, 0, 0
     cut, guides, reveal, playing = False, True, False, False
@@ -97,6 +102,11 @@ def run(viewer, clips, args):
         _, cut = ui.checkbox("Cutaway", cut)
         ui.same_line()
         _, guides = ui.checkbox("Angle guides", guides)
+        if ui.button("Seam close-up"):
+            focus_seam(True)
+        ui.same_line()
+        if ui.button("Overview"):
+            focus_seam(False)
         ui.separator()
         _, finding = ui.combo("Finding", finding, DEFECTS)
         _, region = ui.combo("Location", region, LOCATIONS)
@@ -121,7 +131,7 @@ def run(viewer, clips, args):
         points = vectors(clip.frames[frame])
         active_meshes = set()
         for vessel, indices, color in zip(("target", "graft"), topology[case, cut],
-                                          ((0.67, 0.12, 0.12), (0.88, 0.27, 0.16))):
+                                          ((0.61, 0.13, 0.12), (0.75, 0.22, 0.17))):
             name = f"/{case}/{cut}/{vessel}"
             viewer.log_mesh(name, points, indices, color=color, backface_culling=False, roughness=0.63)
             active_meshes.add(name)
@@ -143,6 +153,8 @@ def run(viewer, clips, args):
 
     print("ANASTOMOSIS VIEWER READY", flush=True)
     if args.check:
+        focus_seam(True)
+        focus_seam(False)
         play()
         assert playing
         pause()
@@ -162,7 +174,7 @@ def run(viewer, clips, args):
         assert frame == 0 and not playing and not reveal
         (args.output / "native-viewer-check.json").write_text(json.dumps(
             dict(renderer="Newton OpenGL", feedback_all_presets=True, reset=True,
-                 topology_switch=True, backward_scrub=True, play=True, pause=True), indent=2) + "\n")
+                 topology_switch=True, backward_scrub=True, play=True, pause=True, camera_presets=True), indent=2) + "\n")
     else:
         while viewer.is_running():
             if playing:

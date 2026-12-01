@@ -7,15 +7,18 @@ from pathlib import Path
 import newton
 import numpy as np
 import warp as wp
+from scipy.spatial.transform import Rotation
 
 from geometry import APPROACH, build
-from measurements import measurements, validate, geometry_summary
+from measurements import geometry_summary, measurements, overlap, validate
 
 PRESETS = ("nominal", "mismatch", "gap", "narrowing")
 FPS = 30
 PHASE_FRAMES = (0, 32, 40, 57)
 FRAMES = 105
 CONTACT_RADIUS_MM = 0.055
+GRAFT_PIVOT_MM = np.array([-7.0, 0.0, 4.0])
+PREPARED_TILT_DEG = np.array([-15.0, -12.0])
 
 
 @wp.kernel
@@ -24,9 +27,11 @@ def move_support(
     rest: wp.array(dtype=wp.vec3),
     indices: wp.array(dtype=wp.int32),
     offset: wp.vec3,
+    pivot: wp.vec3,
+    rotation: wp.quat,
 ):
     i = indices[wp.tid()]
-    positions[i] = rest[i] + offset
+    positions[i] = pivot + wp.quat_rotate(rotation, rest[i] - pivot) + offset
 
 
 def smooth(start, stop, frame):
@@ -74,6 +79,13 @@ class Simulation:
             particle_rest_shape_contact_exclusion_radius=0.12 / 1000,
         )
         self.states = [self.model.state(), self.model.state()]
+        self.prepared = self.rest.astype(np.float32)
+        graft_rot = Rotation.from_euler("xy", PREPARED_TILT_DEG, degrees=True)
+        self.prepared[self.offset:] = GRAFT_PIVOT_MM + graft_rot.apply(
+            self.rest[self.offset:] - GRAFT_PIVOT_MM)
+        for state in self.states:
+            state.particle_q.assign(self.prepared / 1000)
+        self.pivot = wp.vec3(*(GRAFT_PIVOT_MM / 1000))
         self.control = self.model.control()
         self.contacts = self.model.contacts()
         self.support = wp.array(self.graft_fixed, dtype=wp.int32, device=self.model.device)
@@ -103,7 +115,8 @@ class Simulation:
         self.model.spring_stiffness.assign(stiffness)
         self.model.spring_damping.assign(stiffness * 0.00016)
         self.model.spring_rest_length.assign(lengths)
-        return wp.vec3(*(offset / 1000)), active
+        rotation = Rotation.from_euler("xy", (1 - support_progress) * PREPARED_TILT_DEG, degrees=True)
+        return wp.vec3(*(offset / 1000)), wp.quat(*rotation.as_quat()), active
 
     def record(self):
         # Two separate graph captures keep the state buffers fixed for each
@@ -115,13 +128,13 @@ class Simulation:
                 self.solver.step(first, second, self.control, self.contacts, self.dt)
             graphs.append(capture.graph)
         parity = 0
-        frames = [self.rest.astype(np.float32)]
+        frames = [self.prepared]
         closures = [np.zeros(self.count, dtype=np.float32)]
         for frame in range(1, FRAMES):
             for step in range(self.substeps):
-                offset, active = self.schedule(frame - 1 + (step + 1) / self.substeps)
+                offset, rotation, active = self.schedule(frame - 1 + (step + 1) / self.substeps)
                 wp.launch(move_support, len(self.support), inputs=[
-                    self.states[parity].particle_q, self.model.particle_q, self.support, offset,
+                    self.states[parity].particle_q, self.model.particle_q, self.support, offset, self.pivot, rotation,
                 ], device=self.model.device)
                 wp.capture_launch(graphs[parity])
                 parity = 1 - parity
@@ -138,6 +151,9 @@ def run(output, preset, substeps, name):
     frames, active = sim.record()
     report = measurements(sim.target, sim.graft, sim.regions, frames, PHASE_FRAMES, preset)
     report.update(geometry_summary(sim.target, sim.graft))
+    report["initial_overlap_probe_count"] = max(report["initial_overlap_probe_count"],
+                                                overlap(sim.target, sim.graft, frames[0]))
+    report["prepared_graft_roll_pitch_deg"] = PREPARED_TILT_DEG.tolist()
     report.update(preset=preset, solver="Newton SolverVBD", newton_version=newton.__version__,
                   timestep_s=sim.dt, fps=FPS, iterations=12, substeps=substeps,
                   particle_contact_radius_mm=CONTACT_RADIUS_MM, seam_stiffness_n_per_m=14,
@@ -154,6 +170,8 @@ def run(output, preset, substeps, name):
         )
     np.savez_compressed(output / f"{name}.npz", frames=frames, active=active, fps=FPS,
                         phases=PHASE_FRAMES, target_faces=sim.target.faces,
+                        target_stitch_support=sim.target.stitch_support,
+                        graft_stitch_support=sim.graft.stitch_support + sim.offset,
                         graft_faces=sim.graft.faces + sim.offset, target_rim=sim.target.rim,
                         graft_rim=sim.graft.rim + sim.offset, regions=sim.regions)
     (output / f"{name}.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")

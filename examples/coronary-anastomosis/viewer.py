@@ -62,7 +62,7 @@ def show(app, recordings, output, capture):
     camera = UsdGeom.Camera.Define(stage, "/World/JunctionCamera")
     camera.CreateClippingRangeAttr(Gf.Vec2f(0.00025, 5))
     camera.CreateFocalLengthAttr(26)
-    eye = Gf.Vec3d(-0.006, -0.022, 0.015)
+    eye = Gf.Vec3d(-0.005, -0.024, 0.014)
     look = Gf.Vec3d(-0.002, 0, 0.0025)
     matrix = Gf.Matrix4d().SetLookAt(eye, look, Gf.Vec3d(0, 0, 1)).GetInverse()
     UsdGeom.Xformable(camera).AddTransformOp().Set(matrix)
@@ -71,7 +71,7 @@ def show(app, recordings, output, capture):
     viewport.resolution = (1100, 720)
 
     meshes = []
-    for name, color in (("Target", (0.61, 0.085, 0.08)), ("Graft", (0.82, 0.23, 0.13))):
+    for name, color in (("Target", (0.61, 0.13, 0.12)), ("Graft", (0.75, 0.22, 0.17))):
         mesh = UsdGeom.Mesh.Define(stage, f"/World/{name}")
         mesh.CreateSubdivisionSchemeAttr(UsdGeom.Tokens.none)
         mesh.CreateDoubleSidedAttr(True)

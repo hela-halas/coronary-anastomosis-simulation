@@ -1,42 +1,109 @@
 # Distal end-to-side coronary anastomosis
 
-This teaching scene joins the end of a graft to an opening on the side of a target artery. The straight vessel runs are parallel. The graft curves into the junction with a **45° local centerline angle**. The synthetic vessels have 3 mm lumens and 0.3 mm walls. Newton VBD deforms two separate tetrahedral walls and compliant springs approximate seam closure.
+An interactive teaching demo for inspecting how a graft joins the side of a target coronary artery. The vessels run **parallel away from the join**. Near the seam, the graft curves toward the target at a **45° local centerline angle**. The demo replays Newton simulations of two deformable vessel walls and lets learners compare a nominal closure with three staged defects.
 
-The learner compares four recorded scenarios and diagnoses the location of each problem in Isaac Sim. The [implementation plan](../../coronary-anastomosis-plan.md) explains the geometry, educational scope, and acceptance criteria.
+[Implementation plan](../../coronary-anastomosis-plan.md)
 
-## Run from the course repository root
+Regenerate the previews with `run.sh export`. The output directory contains a close-up of the completed seam, a view into the prepared graft mouth, and the nominal replay video.
+
+## Walk through the exercise
+
+1. Select **Reference** and click **Play**. Watch the graft approach, attach at the heel and toe, and close around the rim.
+2. Use **Prepared**, **Aligned**, **Anchored**, and **Closing** to jump to specific phases. Use the **Frame** slider for closer inspection. **Pause** holds the current frame, and **Reset** returns to the start.
+3. In the Newton viewer, use **Seam close-up** to inspect the stitches and **Overview** to return to the full vessels. Toggle **Angle guides** to see the parallel runs and the local junction angle. Switch to **Cutaway** to look inside. The cutaway hides rendered faces only. The replay data and measurements come from the complete simulated walls.
+4. Compare **Cases A–C** with the reference. Inspect the exterior first, then the cutaway. Select a **Finding** and **Location** before clicking **Reveal feedback**. The viewer jumps to a diagnostic frame and highlights the affected region or sampled cross-section.
+
+> **Instructor prompt.** Ask which case looks closed from outside but has a smaller opening inside. Have the learner explain what changed and which view or measurement supports their answer.
+
+<details>
+<summary>Case guide and expected findings</summary>
+
+| Case | What to look for | How the simulation stages it |
+| --- | --- | --- |
+| **Reference** | The heel and toe align, the seam closes progressively, and the sampled lumen stays open. | The oval target opening and graft rim have matching landmarks. Closure constraints are distributed around the seam. |
+| **A · Opening mismatch** | At alignment, the target opening is shorter than the graft mouth. Inspect the heel and toe. | The target opening is shortened by **1.79 mm** along the vessel axis. The graft mesh stays the same. |
+| **B · Residual seam gap** | A localized gap remains along the near side after neighboring regions close. | Near-side constraints are omitted, and a small lift is built into the graft lip to keep the defect visible. |
+| **C · Lumen narrowing** | The exterior seam looks nearly closed. The cutaway and section measurement reveal narrowing in the graft near the junction. | Paired inward loads pinch a short graft segment while the exterior attachment remains close to the reference. |
+
+</details>
+
+## Run the demo
+
+Use a Linux host with Docker, the NVIDIA container runtime, and the locally installed `i4h-workflows:full` course image. The launcher uses the Python environment baked into that image. Desktop viewing requires a working X11 session with `DISPLAY` set and a readable `XAUTHORITY` file. The launcher uses `~/.Xauthority` if `XAUTHORITY` is unset.
+
+Run commands from the root of either repository. In the **course checkout**, the viewer uses recordings in `examples/coronary-anastomosis/runs/latest/`. If the directory already has all four recordings, start with the viewer command. Otherwise generate them first.
 
 ```bash
 examples/coronary-anastomosis/run.sh record
 examples/coronary-anastomosis/run.sh view-native
 ```
 
-Use the installed `i4h-workflows:full` Docker image with the NVIDIA runtime. Recording runs without a desktop. Open the viewer from the course machine’s X11 session with `DISPLAY` and `XAUTHORITY` set. The command above uses Newton’s OpenGL viewer. The `view` command opens the same exercise in Isaac Sim and uses the image-specific Kit cache. Kit startup and capture stalled intermittently during verification on the course laptop. Each invocation starts a disposable container with a read-only source mount.
-
-Use the Reference dropdown to switch between the nominal case and Cases A–C. Play the recorded Newton simulation, jump to a phase, or drag the slider to scrub. Switch to **Cutaway** to inspect the lumen. Select a finding and a region, then use **Reveal feedback** to inspect the relevant frame and measurement. Blue guides show the parallel runs and local reference angle. The cutaway hides front-facing portions of the rendered vessel walls while retaining the full simulation geometry.
-
-## Validate and export
+In the **standalone GitHub checkout**, point the viewer at the bundled recordings.
 
 ```bash
-examples/coronary-anastomosis/run.sh validate
-examples/coronary-anastomosis/run.sh export
+I4H_ANASTOMOSIS_OUTPUT="$PWD/evidence" examples/coronary-anastomosis/run.sh view-native
 ```
 
-By default, results go to `examples/coronary-anastomosis/runs/latest/`. Set `I4H_ANASTOMOSIS_OUTPUT` to use a different directory. Run `record --preset nominal` to rerun just the nominal case. The other presets are `mismatch`, `gap`, and `narrowing`. Geometry constants are in `geometry.py` and recording regenerates the selected vessels.
+Use `view-native` for the verified Newton OpenGL desktop path. The same exercise is available in Isaac Sim through `view`. Kit startup and viewport capture stalled intermittently during testing on the course laptop.
 
-- `*-vessels.npz` contains separate rest meshes, tetrahedra, inner and outer boundary data, rim IDs, and support IDs. Positions are in millimeters.
-- The per-case `.npz` clips store simulated wall positions and active seam constraints for exact replay. Per-case JSON reports include solver settings, gap and area measurements, and a volume and overlap audit.
-- `validation.json` reports acceptance across all four scenarios, three nominal repetitions, and one nominal run at half the timestep.
-- `geometry-preview/` contains software-rendered views of the recorded meshes and a nominal replay MP4.
-- `capture` exports the Isaac Sim viewport and checks its controls. Use `capture --offscreen` to run this without X11.
-- `view-native --check` runs the desktop OpenGL interaction smoke check and writes `native-viewer-check.json`.
+## How the simulation works
 
-The residual-gap case combines missing near-side constraints with a small preformed lip lift so the gap stays visible during closure. The narrowing case uses paired inward loads to preserve the exterior seam while changing the lumen.
+- **Geometry.** The target wall follows a straight cylinder with a preformed oval side opening. The graft wall follows a smooth centerline from a parallel upstream run into a flared mouth. Each vessel starts with a synthetic **0.3 mm wall thickness**. The target lumen is **3.0 mm** across and the graft shaft lumen is **2.36 mm** across. The nominal opening is **5.6 mm axially × 2.5 mm circumferentially** in the target surface coordinates. The two rims have matching ordered samples, grouped into heel, toe, near side, and far side.
+- **Deformation and closure.** Both walls have tetrahedral volume meshes. Newton VBD computes deformation and wall contact. The target is supported at its ends. The graft starts with its mouth tilted and unrolls as a scripted upstream support brings the walls together. Compliant springs attach paired rim nodes, starting at the heel and toe. Each visible stitch spans two points on the moving exterior surfaces. The viewer draws a subset at approximately even intervals along the rim and adds small knot tails at the target-side bites. The runtime uses SI units internally and writes replay positions in millimeters.
+- **Replay.** The solver records wall positions and active seam constraints. Playback and scrubbing read saved frames, so revisiting a frame shows the same geometry. The blue angle guides show the designed reference angle. The reported settled angle comes from the deformed graft geometry relative to the target axis.
+- **Scope.** This is a synthetic geometry and error-recognition exercise. It uses illustrative material settings, preformed openings, scripted closure, and a staged constriction. Blood flow, leakage under pressure, cutting, needle puncture, and thread or knot mechanics are outside the model.
 
-The reported lumen area is the minimum over the same sampled planes in intact wall segments near the junction. The seam opening is measured separately using the distance between paired rim vertices. The overlap audit samples wall vertices and face centroids, and the far-wall clearance is a nearest-node distance. These are geometric diagnostics. The demo uses illustrative material settings, scripted attachment and constriction, and no modeled pressure, cutting, needle passage, or thread handling.
+## Measurements and verified results
 
-## References
+| Case | Final mean seam gap | Final near-side mean gap | Minimum sampled lumen area |
+| --- | ---: | ---: | ---: |
+| Reference | 0.088 mm | 0.063 mm | 4.35 mm² |
+| A · Opening mismatch | 0.089 mm | 0.078 mm | 4.36 mm² |
+| B · Residual seam gap | 0.166 mm | 0.391 mm | 4.35 mm² |
+| C · Lumen narrowing | 0.090 mm | 0.064 mm | 3.19 mm² |
 
-- [TSDA Cardiac Surgery Simulation Curriculum and Vessel Anastomosis Assessment Tool](https://tsda.org/education/tsda-cardiac-surgery-simulation-curriculum/)
-- [Takahashi et al., examples of external and internal review of a practice joint](https://pmc.ncbi.nlm.nih.gov/articles/PMC8379004/#fig3)
-- [Cheng et al., figure used as a geometry reference for the flared mouth and shallow junction](https://link.springer.com/article/10.1186/s13018-024-04597-z#Fig1)
+The nominal mean seam gap decreased by **92%** from alignment, and the settled junction angle was **46.9°**. Case C reduced the minimum sampled area by about **27%** compared with the reference while changing the exterior mean seam gap by about **0.0025 mm**. The nominal run at half the timestep closed to a mean gap of **0.062 mm**, compared with **0.088 mm** at the default timestep.
+
+**Seam gap** is the distance between paired rim vertices, averaged across the full seam or within one region. **Lumen area** is the area enclosed by a closed section of the simulated inner wall. The reported minimum is taken over the same set of planes in intact wall segments near the seam. Open or invalid contours are flagged. A small seam gap describes geometric closure. It cannot establish leak-tightness or blood flow.
+
+All **12 headless acceptance checks** passed across the four presets, three nominal runs, and one nominal run at half the timestep. The checks cover rest geometry, seam closure, lumen retention, settled angle, tetrahedron volumes, sampled overlap and far-wall clearance, repeatability, and separation of the teaching cases. The overlap audit samples vertices and face centroids. Far-wall clearance is a nearest-node distance. The separate Newton OpenGL smoke test exercised play, pause, reset, backward scrubbing, topology switching, camera presets, and feedback for all four cases.
+
+## Regenerate, validate, and export
+
+| Command after `examples/coronary-anastomosis/run.sh` | Purpose |
+| --- | --- |
+| `record` | Generate rest meshes, recordings, and measurements for all four cases. |
+| `record --preset nominal` | Regenerate one case. The other preset IDs are `mismatch`, `gap`, and `narrowing`. |
+| `validate` | Regenerate all cases, run nominal repeat and half-timestep checks, and write `validation.json`. The command exits nonzero if a check fails. |
+| `view-native` | Open the interactive Newton OpenGL viewer using existing recordings. |
+| `view-native --check` | Exercise the OpenGL viewer and write `native-viewer-check.json`. |
+| `export` | Produce software-rendered screenshots and a nominal replay MP4 without Kit or X11. |
+| `view` | Open the Isaac Sim viewer using existing recordings. |
+| `capture --offscreen` | Exercise the Isaac Sim viewer and export viewport evidence without an X11 window. |
+
+Set `I4H_ANASTOMOSIS_OUTPUT` to use a separate output directory. Reuse the same value for recording, viewing, and exporting. Set `I4H_DOCKER_IMAGE` to select a compatible installed image with the same course runtime layout. Each launcher invocation starts a disposable container with the source mounted read-only and the output directory mounted writable.
+
+| Generated file | Contents |
+| --- | --- |
+| `<preset>-vessels.npz` | Separate rest meshes, tetrahedra, surface faces, rim and support indices, and region labels. |
+| `<preset>.npz` | Recorded wall positions, surface topology, frame rate, phase markers, and seam activation for replay. |
+| `<preset>.json` | Solver settings, seam measurements, sampled areas and locations, diagnostic frame, and geometric checks. |
+| `validation.json` | Pass or fail for each headless acceptance check. |
+| `native-viewer-check.json` | Results of the Newton OpenGL desktop smoke test. |
+| `geometry-preview/` | Software-rendered exterior and feedback views, angle guides, close-ups of the graft mouth and seam, and the nominal replay video. |
+| `evidence/` | Isaac Sim viewport captures when generated with `capture`. |
+
+## Troubleshooting
+
+- **A preset recording is missing.** Run `record` against the output directory you plan to view, or point `I4H_ANASTOMOSIS_OUTPUT` at the standalone checkout’s bundled `evidence/` directory. Both viewers load all four cases.
+- **The Docker image or NVIDIA runtime is unavailable.** Confirm that Docker can inspect `i4h-workflows:full` and that the host has the course’s NVIDIA container runtime configured. The launcher uses the installed image.
+- **The viewer cannot open a window.** Launch it from an X11 desktop terminal with the active session’s display and authorization file. Recording, validation, and software export run without a desktop.
+- **Isaac Sim stalls during startup or capture.** Use `view-native` for the exercise and `export` for screenshots and video. Both use the same recorded Newton states.
+- **The visible seam appears closed in Case C.** Inspect the cutaway and reveal the section measurement. The near-normal exterior gap is intentional.
+
+## Teaching and geometry references
+
+- The coronary curriculum and assessment tool describe graft orientation, tissue and instrument handling, and structured practice. [Thoracic Surgery Directors Association curriculum](https://tsda.org/education/tsda-cardiac-surgery-simulation-curriculum/)
+- The boot camp study reports difficulties with needle angle, needle transfer, and suture management and tension. These are useful topics for a bench exercise alongside this demo. [Fann et al.](https://pmc.ncbi.nlm.nih.gov/articles/PMC4146435/)
+- Examples of exterior and interior assessments show why a finished joint benefits from inspection from both views. [Takahashi et al., Figure 3](https://pmc.ncbi.nlm.nih.gov/articles/PMC8379004/#fig3)
+- The elongated graft mouth and shallow approach draw on a figure from extremity free-flap reconstruction. The demo takes its coronary teaching objectives from the coronary training materials above. [Cheng et al., Figure 1](https://link.springer.com/article/10.1186/s13018-024-04597-z#Fig1)

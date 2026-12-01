@@ -55,7 +55,7 @@ def slices(target, graft, points):
         section.append(dict(branch="target", station_mm=x, area_mm2=area))
     # Fixed cuts through intact graft wall just upstream of the seam. The
     # common opening itself is an open contour when cut through one wall.
-    for distance in (3.17, 3.43, 3.72, 4.59, 5.21):
+    for distance in (3.72, 4.03, 4.32, 4.59, 5.21):
         area = contour_area(points[offset:], graft.inner_faces, graft_center(distance),
                             graft_tangent(distance))
         section.append(dict(branch="graft", station_mm=distance, area_mm2=area))

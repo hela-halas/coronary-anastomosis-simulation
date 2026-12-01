@@ -4,7 +4,7 @@ import json
 
 import numpy as np
 
-from geometry import graft_center, graft_tangent
+from geometry import build, graft_center, graft_tangent
 
 LABELS = ("Reference", "Case A", "Case B", "Case C")
 PRESETS = ("nominal", "mismatch", "gap", "narrowing")
@@ -30,6 +30,14 @@ class Recording:
             self.faces = [archive["target_faces"], archive["graft_faces"]]
             self.rims = archive["target_rim"], archive["graft_rim"]
             self.regions = archive["regions"]
+            if "target_stitch_support" in archive:
+                self.target_stitch_support = archive["target_stitch_support"]
+                self.graft_stitch_support = archive["graft_stitch_support"]
+            else:
+                target, graft, _ = build(mismatch=preset == "mismatch", lifted_lip=preset == "gap")
+                self.target_stitch_support = target.stitch_support
+                self.graft_stitch_support = graft.stitch_support + len(target.points)
+        self.stitch_indices = stitch_samples(self.frames[0, self.rims[0]])
         self.report = json.loads((root / f"{preset}.json").read_text()) if (
             root / f"{preset}.json").exists() else {}
         # This mask only affects USD render faces. Solver geometry and stored
@@ -40,6 +48,55 @@ class Recording:
             center = self.frames[0, rim].mean(axis=0)
             self.cutaway.append(faces[(points[:, 1] >= -0.06) |
                                       (np.abs(points[:, 0] - center[0]) > 6)])
+
+
+def unit(vectors):
+    return vectors / np.maximum(np.linalg.norm(vectors, axis=-1, keepdims=True), 1e-9)
+
+
+def stitch_samples(rim):
+    """Select evenly spaced visible stitches, including both anchor points."""
+    heel, toe = int(np.argmin(rim[:, 0])), int(np.argmax(rim[:, 0]))
+    indices = np.arange(len(rim))
+    cycle = np.roll(indices, -heel)
+    split = int(np.flatnonzero(cycle == toe)[0])
+    samples = []
+    for arc in (cycle[:split + 1], np.r_[cycle[split:], heel]):
+        distances = np.r_[0, np.cumsum(np.linalg.norm(np.diff(rim[arc], axis=0), axis=1))]
+        nearest = np.abs(distances[:, None] - np.linspace(0, distances[-1], 10)).argmin(axis=0)
+        samples.extend(arc[nearest])
+    return np.unique(samples)
+
+
+def render_stitches(recording, frame):
+    """Place each illustrated stitch across the seam using two moving wall anchors."""
+    points = recording.frames[frame]
+    indices = recording.stitch_indices
+    indices = indices[recording.active[frame, indices] > 0.1]
+    if not len(indices):
+        return []
+    rim = points[recording.rims[0]]
+    a_rim = rim[indices]
+    a_out = points[recording.target_stitch_support[indices]]
+    b_rim, b_out = points[recording.graft_stitch_support[:, indices]]
+    tangent = unit(rim[(indices + 1) % len(rim)] - rim[indices - 1])
+    target_normal = unit(np.column_stack([np.zeros(len(indices)), a_rim[:, 1:]]))
+    collar_tangent = unit(b_out - b_rim)
+    graft_normal = unit(np.cross(tangent, collar_tangent))
+    graft_outward = b_rim - points[recording.rims[1][indices]]
+    sign = np.where(np.sum(graft_normal * graft_outward, axis=1) < 0, -1, 1)
+    graft_normal *= sign[:, None]
+
+    target_bite = a_rim + 0.64 * (a_out - a_rim) + 0.038 * target_normal
+    graft_bite = b_rim + 0.62 * (b_out - b_rim) + 0.04 * graft_normal
+    # Lift the bridge just enough to follow the outer shoulder of the lip.
+    crown = 0.45 * a_rim + 0.55 * b_rim + 0.24 * unit(target_normal + graft_normal)
+    bridge = np.stack([target_bite, 0.48 * target_bite + 0.52 * crown,
+                       crown, 0.52 * crown + 0.48 * graft_bite, graft_bite], axis=1)
+    knot = target_bite + 0.04 * target_normal
+    tails = np.stack([knot - 0.085 * tangent + 0.03 * target_normal,
+                      knot, knot + 0.085 * tangent + 0.04 * target_normal], axis=1)
+    return [*bridge, *tails]
 
 def feedback(recording, case, finding, region):
     expected_finding, expected_region, explanation = ANSWERS[case]
@@ -60,19 +117,7 @@ def feedback(recording, case, finding, region):
 def marks(recording, case, frame, revealed, guided):
     points = recording.frames[frame]
     a, b = (points[rim] for rim in recording.rims)
-    active = recording.active[frame] > 0.1
-    a_live, b_live = a[active], b[active]
-    # Render short arcs over the lip. The simulated constraints still act at
-    # the paired nodes on the two rims.
-    outward = a_live - a.mean(axis=0)
-    outward[:, 2] = 0
-    outward /= np.linalg.norm(outward, axis=1)[:, None]
-    stitches = np.stack([
-        a_live + 0.23 * outward + [0, 0, 0.07],
-        a_live + 0.06 * outward + [0, 0, 0.10],
-        b_live + 0.23 * outward + [0, 0, 0.16],
-        b_live + 0.16 * outward + [0, 0, 0.25],
-    ], axis=1)
+    stitches = render_stitches(recording, frame)
     guides = []
     if guided:
         center = graft_center(0) + [0, -2.1, 0]

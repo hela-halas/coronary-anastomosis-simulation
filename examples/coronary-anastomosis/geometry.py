@@ -7,7 +7,8 @@ import numpy as np
 EDGE_STEPS = 8
 THICKNESS = 0.3
 RADIUS = 1.5
-OPENING = np.array([2.5, 1.25])
+GRAFT_RADIUS = 1.18
+OPENING = np.array([2.8, 1.25])
 APPROACH = np.array([-0.6, 0.0, 2.2])
 REGIONS = ("heel", "toe", "near side", "far side")
 
@@ -21,6 +22,7 @@ class Wall:
     rim: np.ndarray
     fixed: np.ndarray
     rings: np.ndarray
+    stitch_support: np.ndarray | None = None
 
 
 def signed_volume(points, tetrahedra):
@@ -102,6 +104,7 @@ def target_wall(opening):
     wall = triangulate(grid, quads, wrapped_cylinder, ring_ids[0], fixed)
     # Join the graft's inner lip to the exposed outer edge of the side opening.
     wall.rim += len(grid)
+    wall.stitch_support = np.asarray(ring_ids[1]) + len(grid)
     return wall, polar
 
 
@@ -134,7 +137,7 @@ def graft_wall(polar, lifted_lip):
         tangent = graft_tangent(distance)
         axial = np.array([-tangent[2], 0, tangent[0]])
         circum = np.array([0, 1, 0])
-        regular = (RADIUS + thickness) * (np.cos(theta) * axial + np.sin(theta) * circum)
+        regular = (GRAFT_RADIUS + thickness) * (np.cos(theta) * axial + np.sin(theta) * circum)
         center = graft_center(distance)
         ellipse_angle = OPENING[1] * np.sin(theta) / RADIUS
         tip = wrapped_cylinder((OPENING[0] * np.cos(theta), ellipse_angle), THICKNESS)
@@ -150,7 +153,9 @@ def graft_wall(polar, lifted_lip):
             point[2] += 0.65 * max(-np.sin(theta), 0.0)**6 * (1 - t*t*(3 - 2*t))
         return point + APPROACH
 
-    return triangulate(grid, quads, mapping, rings[0], rings[-2:].ravel(), rings)
+    wall = triangulate(grid, quads, mapping, rings[0], rings[-2:].ravel(), rings)
+    wall.stitch_support = rings[:2] + len(grid)
+    return wall
 
 
 def build(mismatch=False, lifted_lip=False):
