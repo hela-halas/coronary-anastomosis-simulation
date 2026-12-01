@@ -125,7 +125,7 @@ def diagnostic_frame(preset, target, graft, regions, frames, gap, phases, minimu
                          if item["branch"] == minimum["branch"]
                          and item["station_mm"] == minimum["station_mm"]), None)
         if baseline is not None:
-            for index in range(75, len(frames)):
+            for index in range(phases[3], len(frames)):
                 section = next(item for item in slices(target, graft, frames[index])
                                if item["branch"] == minimum["branch"]
                                and item["station_mm"] == minimum["station_mm"])

@@ -10,7 +10,8 @@ import warp as wp
 from newton import ModelBuilder
 from newton.viewer import ViewerGL
 
-from replay import ANSWERS, DEFECTS, LABELS, LOCATIONS, PHASES, PRESETS, Recording, feedback, marks
+from replay import (ANSWERS, CLOCK_COLORS, DEFECTS, LABELS, LOCATIONS, PHASES, PRESETS,
+                    Recording, clock_overlays, clock_status, feedback, marks)
 
 
 def main():
@@ -41,7 +42,9 @@ def run(viewer, clips, args):
     focus_seam(False)
 
     case, frame, finding, region = 0, 0, 0, 0
-    cut, guides, reveal, playing = False, True, False, False
+    cut, guides, reveal, playing = False, False, False, False
+    clock_labels = True
+    slow = True
     message, started = "", 0.0
 
     def seek(index):
@@ -67,7 +70,7 @@ def run(viewer, clips, args):
         clip = clips[case]
         if frame == len(clip.frames) - 1:
             seek(0)
-        started = time.monotonic() - frame / clip.fps
+        started = time.monotonic() - frame / (clip.fps * (0.5 if slow else 1.0))
         playing = True
 
     def pause():
@@ -75,7 +78,7 @@ def run(viewer, clips, args):
         playing = False
 
     def panel(ui):
-        nonlocal case, cut, guides, finding, region
+        nonlocal case, cut, guides, finding, region, clock_labels, slow
         clip = clips[case]
         ui.text("Distal end-to-side anastomosis")
         changed, case = ui.combo("Case", case, LABELS)
@@ -99,6 +102,13 @@ def run(viewer, clips, args):
         if changed:
             seek(index)
         ui.text(f"{frame / clip.fps:.2f} s  |  Reference angle: 45 deg")
+        ui.text(clock_status(clip, frame))
+        changed, slow = ui.checkbox("Half-speed replay", slow)
+        if changed and playing:
+            play()
+        _, clock_labels = ui.checkbox("Clock labels", clock_labels)
+        if clock_labels:
+            ui.text_wrapped("Blue: target. Gold: conduit. 12 proximal, 6 distal.")
         _, cut = ui.checkbox("Cutaway", cut)
         ui.same_line()
         _, guides = ui.checkbox("Angle guides", guides)
@@ -107,6 +117,14 @@ def run(viewer, clips, args):
         ui.same_line()
         if ui.button("Overview"):
             focus_seam(False)
+        if ui.button("Clock view"):
+            viewer.set_camera(wp.vec3(-0.06, -0.92, 1.40), pitch=-45, yaw=90)
+            viewer.camera.look_at(wp.vec3(0, 0, 0.32))
+        if clip.clock_start is not None:
+            ui.same_line()
+            if ui.button("Advance hour"):
+                index = max(0, (frame - clip.clock_start) // clip.clock_step + 1)
+                seek(min(len(clip.frames) - 1, clip.clock_start + index * clip.clock_step))
         ui.separator()
         _, finding = ui.combo("Finding", finding, DEFECTS)
         _, region = ui.combo("Location", region, LOCATIONS)
@@ -139,9 +157,10 @@ def run(viewer, clips, args):
             viewer.objects[name].hidden = True
         previous_meshes.clear()
         previous_meshes.update(active_meshes)
+        overlays = (*marks(clip, case, frame, reveal, guides), *clock_overlays(clip, frame, clock_labels))
         for name, polylines, color in zip(
-            ("/stitches", "/guides", "/feedback"), marks(clip, case, frame, reveal, guides),
-            ((0.07, 0.07, 0.1), (0.18, 0.64, 0.98), (1, 0.79, 0.13)),
+            ("/stitches", "/guides", "/feedback", "/target-clock", "/graft-clock", "/needle"),
+            overlays, ((0.07, 0.07, 0.1), (0.18, 0.64, 0.98), (1, 0.79, 0.13), *CLOCK_COLORS),
         ):
             if len(polylines):
                 starts = vectors(np.concatenate([line[:-1] for line in polylines]))
@@ -179,7 +198,7 @@ def run(viewer, clips, args):
         while viewer.is_running():
             if playing:
                 last = len(clips[case].frames) - 1
-                frame = min(last, int((time.monotonic() - started) * clips[case].fps))
+                frame = min(last, int((time.monotonic() - started) * clips[case].fps * (0.5 if slow else 1.0)))
                 playing = frame != last
             draw()
 

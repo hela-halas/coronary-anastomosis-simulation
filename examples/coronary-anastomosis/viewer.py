@@ -11,7 +11,8 @@ from pathlib import Path
 import numpy as np
 from isaacsim import SimulationApp
 
-from replay import ANSWERS, DEFECTS, LABELS, LOCATIONS, PHASES, PRESETS, Recording, feedback, marks
+from replay import (ANSWERS, CLOCK_COLORS, DEFECTS, LABELS, LOCATIONS, PHASES, PRESETS,
+                    Recording, clock_overlays, clock_status, feedback, marks)
 
 
 def main():
@@ -88,6 +89,8 @@ def show(app, recordings, output, capture):
     stitches = overlay("Stitches", (0.022, 0.024, 0.031))
     guides = overlay("AngleGuides", (0.17, 0.65, 0.94))
     highlight = overlay("Feedback", (0.99, 0.78, 0.17))
+    clock_meshes = [overlay(name, color) for name, color in
+                    zip(("TargetClock", "GraftClock", "Needle"), CLOCK_COLORS)]
 
     def points_array(points):
         return Vt.Vec3fArray.FromNumpy(np.ascontiguousarray(points * 0.001, dtype=np.float32))
@@ -119,7 +122,8 @@ def show(app, recordings, output, capture):
         def __init__(self):
             self.case = 0
             self.cut = False
-            self.guided = True
+            self.guided = False
+            self.clock_labels = True
             self.revealed = False
             self.running = False
             self.topology = None
@@ -149,6 +153,8 @@ def show(app, recordings, output, capture):
                         ui.Button("Exterior", clicked_fn=lambda: self.set_cut(False))
                         ui.Button("Cutaway", clicked_fn=lambda: self.set_cut(True))
                         ui.Button("Angle guides", clicked_fn=self.toggle_guides)
+                    ui.Button("Toggle clock labels", height=24, clicked_fn=self.toggle_clock)
+                    ui.Label("Blue target · Gold conduit · 12 proximal · 6 distal", height=20)
                     ui.Spacer(height=6)
                     self.defect = ui.ComboBox(0, *DEFECTS, height=24).model.get_item_value_model()
                     self.region = ui.ComboBox(0, *LOCATIONS, height=24).model.get_item_value_model()
@@ -184,6 +190,10 @@ def show(app, recordings, output, capture):
         def jump(self, phase):
             self.pause()
             self.seek(int(self.clip.phases[phase]))
+
+        def toggle_clock(self):
+            self.clock_labels = not self.clock_labels
+            self.render()
 
         def set_cut(self, value):
             self.cut = value
@@ -225,8 +235,10 @@ def show(app, recordings, output, capture):
             overlays = marks(clip, self.case, self.frame, self.revealed, self.guided)
             for prim, segments, width in zip((stitches, guides, highlight), overlays, (0.07, 0.06, 0.11)):
                 draw_lines(prim, segments, width)
+            for prim, segments in zip(clock_meshes, clock_overlays(clip, self.frame, self.clock_labels)):
+                draw_lines(prim, segments, 0.036)
             phase = np.searchsorted(clip.phases, self.frame, side="right") - 1
-            self.phase_label.text = f"{PHASES[phase]}  ·  {self.frame / clip.fps:.2f} s  ·  45° reference angle"
+            self.phase_label.text = f"{PHASES[phase]}  ·  {self.frame / clip.fps:.2f} s  ·  {clock_status(clip, self.frame)}"
 
         def step(self):
             if self.running:

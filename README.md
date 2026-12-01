@@ -2,9 +2,9 @@
 
 An interactive teaching demo of a distal end-to-side coronary graft. The target and graft run parallel away from the seam. The graft curves toward the target at a **45° local centerline angle**. The scene uses two independently deformable vessel walls and Newton VBD to illustrate closure and help learners recognize defects.
 
-![Completed seam with surface-anchored stitches](evidence/geometry-preview/nominal-seam-closeup.png)
+![The two openings with matching clock positions](evidence/geometry-preview/stitch-clock.png)
 
-[Prepared graft mouth](evidence/geometry-preview/nominal-graft-mouth.png) · [Junction geometry and angle guides](evidence/geometry-preview/nominal-angle.png)
+[Completed seam](evidence/geometry-preview/nominal-seam-closeup.png) · [Prepared graft mouth](evidence/geometry-preview/nominal-graft-mouth.png) · [Junction geometry and angle guides](evidence/geometry-preview/nominal-angle.png)
 
 ## Run the demo
 
@@ -15,6 +15,12 @@ I4H_ANASTOMOSIS_OUTPUT="$PWD/evidence" examples/coronary-anastomosis/run.sh view
 ```
 
 The viewer includes play, pause, reset, phase navigation, scrubbing, a cutaway, a seam close-up, and feedback on the learner’s diagnosis. See the [setup and regeneration instructions](examples/coronary-anastomosis/README.md) and the [implementation plan](coronary-anastomosis-plan.md). The Isaac Sim viewer is available through `view`. Kit startup and capture stalled intermittently during local testing, and the Newton OpenGL viewer passed its desktop smoke check.
+
+## Clockwise stitch sequence
+
+Blue labels mark the target rim and gold labels mark the conduit. In the top view of the target, **12 is proximal** and **6 is distal**. The reference case pairs matching hours in order **12 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11**. **Clock view** changes the camera, and **Advance hour** pauses at the next numbered site. The replay shows a scripted curved needle pass and surface-following stitch at each active pair. Case B deliberately skips hours 8, 9, and 10.
+
+[Clock alignment in the scene](evidence/geometry-preview/clock-alignment.png) · [Annotated replay](evidence/geometry-preview/nominal-replay.mp4)
 
 ## Teaching cases
 
@@ -32,8 +38,8 @@ The flared graft mouth was inspired by a figure from extremity free-flap reconst
 ## Verified results
 
 - All 12 headless checks passed, including three nominal runs and a run at half the timestep. [Validation report](evidence/validation.json)
-- The nominal junction settled at **46.9°**. Its mean seam gap fell by **92%**, to **0.088 mm**. [Nominal measurements](evidence/nominal.json)
-- In the narrowing case, the minimum sampled area fell from **4.35 to 3.19 mm²** compared with nominal. The exterior mean gap changed by about **0.0025 mm**. [Narrowing measurements](evidence/narrowing.json)
+- The nominal junction settled at **46.0°**. Its mean seam gap fell by **94%**, to **0.062 mm**. [Nominal measurements](evidence/nominal.json)
+- In the narrowing case, the minimum sampled area fell from **4.35 to 3.19 mm²** compared with nominal. The exterior mean gap changed by about **0.0021 mm**. [Narrowing measurements](evidence/narrowing.json)
 - The OpenGL viewer passed the play, pause, reset, backward scrubbing, topology switch, camera presets, and feedback smoke checks. [Viewer report](evidence/native-viewer-check.json)
 
 [Nominal replay](evidence/geometry-preview/nominal-replay.mp4) · [Narrowing cutaway](evidence/geometry-preview/narrowing-feedback.png) · [All recordings, generated vessel assets, and reports](evidence)

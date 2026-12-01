@@ -9,13 +9,13 @@ import numpy as np
 import warp as wp
 from scipy.spatial.transform import Rotation
 
+from clock_sequence import FRAMES, HOURS, START, STEP, activation, locations
 from geometry import APPROACH, build
 from measurements import geometry_summary, measurements, overlap, validate
 
 PRESETS = ("nominal", "mismatch", "gap", "narrowing")
 FPS = 30
-PHASE_FRAMES = (0, 32, 40, 57)
-FRAMES = 105
+PHASE_FRAMES = (0, 32, START, START + STEP)
 CONTACT_RADIUS_MM = 0.055
 GRAFT_PIVOT_MM = np.array([-7.0, 0.0, 4.0])
 PREPARED_TILT_DEG = np.array([-15.0, -12.0])
@@ -66,6 +66,8 @@ class Simulation:
                 a, b = ring[[4, 20]] + self.offset
                 builder.add_spring(int(a), int(b), 0, 0, 0)
         self.count = len(self.target.rim)
+        self.clock_indices, self.clock_groups = locations(self.target.points[self.target.rim])
+        self.omitted = ((self.regions[self.clock_indices] == 2) & (preset == "gap"))[self.clock_groups]
         self.rest_length = np.array(builder.spring_rest_length, dtype=np.float32)
         builder.color()
         self.model = builder.finalize(device="cuda:0")
@@ -95,17 +97,8 @@ class Simulation:
         # Leave a small clearance at the aligned pose so closing the gap is
         # visibly attributable to seam loading.
         offset = support_progress * (-APPROACH + [0, 0, 1.15])
-        indices = np.arange(self.count)
-        # Toe is sample 12 and heel is sample 28 on the square parameter loop.
-        distance = np.minimum(np.abs(indices - 12), np.abs(indices - 28))
-        distance = np.minimum(distance, self.count - np.maximum(
-            np.abs(indices - 12), np.abs(indices - 28)))
-        phase_start = 37 + 3 * distance
-        t = np.clip((frame - phase_start) / 11, 0, 1)
-        active = t * t * (3 - 2 * t)
-        if self.preset == "gap":
-            active[self.regions == 2] = 0
-        pinch = smooth(74, 96, frame)
+        active = activation(frame, self.clock_groups, self.omitted)
+        pinch = smooth(FRAMES - 29, FRAMES - 10, frame)
         springs = len(self.rest_length)
         stiffness = np.full(springs, 23 * pinch, dtype=np.float32)
         stiffness[:self.count] = 14 * active
@@ -153,6 +146,9 @@ def run(output, preset, substeps, name):
     report.update(geometry_summary(sim.target, sim.graft))
     report["initial_overlap_probe_count"] = max(report["initial_overlap_probe_count"],
                                                 overlap(sim.target, sim.graft, frames[0]))
+    report["clock_order"] = list(HOURS)
+    report["stitched_hours"] = [hour for hour, node in zip(HOURS, sim.clock_indices)
+                                if active[-1, node] > 0.1]
     report["prepared_graft_roll_pitch_deg"] = PREPARED_TILT_DEG.tolist()
     report.update(preset=preset, solver="Newton SolverVBD", newton_version=newton.__version__,
                   timestep_s=sim.dt, fps=FPS, iterations=12, substeps=substeps,
@@ -172,6 +168,7 @@ def run(output, preset, substeps, name):
                         phases=PHASE_FRAMES, target_faces=sim.target.faces,
                         target_stitch_support=sim.target.stitch_support,
                         graft_stitch_support=sim.graft.stitch_support + sim.offset,
+                        clock_indices=sim.clock_indices, clock_start=START, clock_step=STEP,
                         graft_faces=sim.graft.faces + sim.offset, target_rim=sim.target.rim,
                         graft_rim=sim.graft.rim + sim.offset, regions=sim.regions)
     (output / f"{name}.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")

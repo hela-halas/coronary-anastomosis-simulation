@@ -2,22 +2,22 @@
   "feedback_frame": 32,
   "feedback_measurement": null,
   "alignment_gap_mm": 1.2428698539733887,
-  "final_gap_mm": 0.0886402502655983,
-  "gap_reduction": 0.9286810159683228,
-  "near_side_gap_mm": 0.07754168659448624,
+  "final_gap_mm": 0.08864063769578934,
+  "gap_reduction": 0.9286806583404541,
+  "near_side_gap_mm": 0.0775424987077713,
   "regional_gap_mm": {
-    "heel": 0.09914526343345642,
-    "toe": 0.09490431845188141,
-    "near side": 0.07754168659448624,
-    "far side": 0.07817857712507248
+    "heel": 0.09914609789848328,
+    "toe": 0.09490455687046051,
+    "near side": 0.0775424987077713,
+    "far side": 0.07817814499139786
   },
   "opening_axial_mismatch_mm": 1.7919999999999998,
   "baseline_lumen_min_mm2": 4.356929403425001,
-  "lumen_min_mm2": 4.359464255572,
+  "lumen_min_mm2": 4.359462572584999,
   "lumen_min_location": {
     "branch": "graft",
     "station_mm": 5.21,
-    "area_mm2": 4.359464255572
+    "area_mm2": 4.359462572584999
   },
   "baseline_slices": [
     {
@@ -80,68 +80,96 @@
     {
       "branch": "target",
       "station_mm": -5.07,
-      "area_mm2": 7.047304026121499
+      "area_mm2": 7.0473099644905
     },
     {
       "branch": "target",
       "station_mm": -4.25,
-      "area_mm2": 7.0392890787635
+      "area_mm2": 7.0392975992835
     },
     {
       "branch": "target",
       "station_mm": -3.51,
-      "area_mm2": 7.02369625257
+      "area_mm2": 7.023703103778999
     },
     {
       "branch": "target",
       "station_mm": 3.51,
-      "area_mm2": 6.9615928944475005
+      "area_mm2": 6.9615938623160005
     },
     {
       "branch": "target",
       "station_mm": 4.25,
-      "area_mm2": 7.003007125332001
+      "area_mm2": 7.003008558415001
     },
     {
       "branch": "target",
       "station_mm": 5.07,
-      "area_mm2": 7.013556462506502
+      "area_mm2": 7.0135569391995
     },
     {
       "branch": "graft",
       "station_mm": 3.72,
-      "area_mm2": 5.147364755169498
+      "area_mm2": 5.147358138395
     },
     {
       "branch": "graft",
       "station_mm": 4.03,
-      "area_mm2": 4.821085395201
+      "area_mm2": 4.8210824135375
     },
     {
       "branch": "graft",
       "station_mm": 4.32,
-      "area_mm2": 4.463442596797001
+      "area_mm2": 4.463439440937001
     },
     {
       "branch": "graft",
       "station_mm": 4.59,
-      "area_mm2": 4.387433667973501
+      "area_mm2": 4.387430267101001
     },
     {
       "branch": "graft",
       "station_mm": 5.21,
-      "area_mm2": 4.359464255572
+      "area_mm2": 4.359462572584999
     }
   ],
   "invalid_slices": 0,
-  "settled_angle_deg": 51.232857012913186,
-  "min_deformed_volume_ratio": 0.8686297910130752,
+  "settled_angle_deg": 51.23288923892118,
+  "min_deformed_volume_ratio": 0.8651031787931475,
   "overlap_probe_count": 0,
-  "target_far_wall_clearance_mm": 2.32180262780346,
+  "target_far_wall_clearance_mm": 2.3217768530846965,
   "reference_angle_deg": 45.0,
   "parallel_error_deg": 0.0,
   "min_rest_tetra_volume_mm3": 3.301589803531127e-05,
   "initial_overlap_probe_count": 0,
+  "clock_order": [
+    12,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+  ],
+  "stitched_hours": [
+    12,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+  ],
   "prepared_graft_roll_pitch_deg": [
     -15.0,
     -12.0

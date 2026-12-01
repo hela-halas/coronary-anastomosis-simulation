@@ -4,11 +4,13 @@ import json
 
 import numpy as np
 
+from clock_sequence import HOURS, VISIBLE, locations
 from geometry import build, graft_center, graft_tangent
 
 LABELS = ("Reference", "Case A", "Case B", "Case C")
 PRESETS = ("nominal", "mismatch", "gap", "narrowing")
-PHASES = ("Prepared", "Aligned", "Anchored", "Closing")
+PHASES = ("Prepared", "Aligned", "First stitch", "Next stitch")
+CLOCK_COLORS = ((0.36, 0.79, 1.0), (1.0, 0.73, 0.36), (0.86, 0.89, 0.92))
 DEFECTS = ("Select finding", "Aligned, open joint", "Opening mismatch", "Residual seam gap",
            "Lumen narrowing")
 ANSWERS = (
@@ -37,7 +39,14 @@ class Recording:
                 target, graft, _ = build(mismatch=preset == "mismatch", lifted_lip=preset == "gap")
                 self.target_stitch_support = target.stitch_support
                 self.graft_stitch_support = graft.stitch_support + len(target.points)
-        self.stitch_indices = stitch_samples(self.frames[0, self.rims[0]])
+            self.clock_indices, _ = locations(self.frames[0, self.rims[0]])
+            self.clock_start = None
+            if "clock_indices" in archive:
+                self.clock_indices = archive["clock_indices"]
+                self.clock_start = int(archive["clock_start"])
+                self.clock_step = int(archive["clock_step"])
+        self.stitch_indices = (self.clock_indices if self.clock_start is not None else
+                               stitch_samples(self.frames[0, self.rims[0]]))
         self.report = json.loads((root / f"{preset}.json").read_text()) if (
             root / f"{preset}.json").exists() else {}
         # This mask only affects USD render faces. Solver geometry and stored
@@ -72,7 +81,7 @@ def render_stitches(recording, frame):
     """Place each illustrated stitch across the seam using two moving wall anchors."""
     points = recording.frames[frame]
     indices = recording.stitch_indices
-    indices = indices[recording.active[frame, indices] > 0.1]
+    indices = indices[recording.active[frame, indices] > VISIBLE]
     if not len(indices):
         return []
     rim = points[recording.rims[0]]
@@ -97,6 +106,93 @@ def render_stitches(recording, frame):
     tails = np.stack([knot - 0.085 * tangent + 0.03 * target_normal,
                       knot, knot + 0.085 * tangent + 0.04 * target_normal], axis=1)
     return [*bridge, *tails]
+
+
+# Single-line numerals stay readable at small sizes and in both viewers.
+DIGITS = (
+    (((0, 0), (0, 4), (2, 4), (2, 0), (0, 0)),),
+    (((0, 3), (1, 4), (1, 0)), ((0, 0), (2, 0))),
+    (((0, 4), (2, 4), (2, 2), (0, 0), (2, 0)),),
+    (((0, 4), (2, 4), (2, 0), (0, 0)), ((0, 2), (2, 2))),
+    (((0, 4), (0, 2), (2, 2)), ((2, 4), (2, 0))),
+    (((2, 4), (0, 4), (0, 2), (2, 2), (2, 0), (0, 0)),),
+    (((2, 4), (0, 4), (0, 0), (2, 0), (2, 2), (0, 2)),),
+    (((0, 4), (2, 4), (0.6, 0)),),
+    (((0, 0), (0, 4), (2, 4), (2, 0), (0, 0)), ((0, 2), (2, 2))),
+    (((2, 2), (0, 2), (0, 4), (2, 4), (2, 0), (0, 0)),),
+)
+
+def clock_slot(clip, frame):
+    if clip.clock_start is None or frame < clip.clock_start:
+        return None
+    index, elapsed = divmod(frame - clip.clock_start, clip.clock_step)
+    return (index, elapsed) if index < len(HOURS) else None
+
+
+def clock_status(clip, frame):
+    slot = clock_slot(clip, frame)
+    if slot is None:
+        if clip.clock_start is None:
+            return "Legacy replay. Record the clock sequence to step through individual hours."
+        return ("Clock ready · Start at 12" if frame < clip.clock_start else
+                "Clock sequence complete")
+    index, _ = slot
+    hour = HOURS[index]
+    skipped = hour not in clip.report.get("stitched_hours", HOURS)
+    suffix = " · omitted in this case" if skipped else f" · stitch {index + 1} of 12"
+    return f"{hour} o'clock{suffix}"
+
+
+def numeral(hour, center, size=0.072):
+    text = str(hour)
+    lines = []
+    pen = -(3 * len(text) - 1) / 2
+    for symbol in text:
+        for stroke in DIGITS[int(symbol)]:
+            x, z = np.asarray(stroke).T
+            lines.append(center + size * np.column_stack([x + pen, np.zeros_like(x), z - 2]))
+        pen += 3
+    return lines
+
+
+def clock_overlays(clip, frame, labels=True):
+    points = clip.frames[frame]
+    slot = clock_slot(clip, frame)
+    rows = []
+    for rim, margin, lift in zip(clip.rims, (0.74, 0.15), (0.19, 0.82)):
+        anchors = points[rim[clip.clock_indices]]
+        outward = unit(anchors - anchors.mean(axis=0))
+        label_points = anchors + margin * outward + [0, -0.06, lift]
+        glyphs = []
+        if labels:
+            for label, (anchor, center) in enumerate(zip(anchors, label_points)):
+                glyphs.extend(numeral(HOURS[label], center))
+                glyphs.append(np.stack([anchor, 0.74 * center + 0.26 * anchor]))
+        rows.append(glyphs)
+    needle = []
+    if slot is not None:
+        index, elapsed = slot
+        if HOURS[index] in clip.report.get("stitched_hours", HOURS):
+            node = clip.clock_indices[index]
+            target_edge = points[clip.rims[0][node]]
+            target_out = points[clip.target_stitch_support[node]]
+            graft_edge, graft_out = points[clip.graft_stitch_support[:, node]]
+            target = 0.36 * target_edge + 0.64 * target_out
+            graft = 0.38 * graft_edge + 0.62 * graft_out
+            rim = points[clip.rims[0]]
+            radial = unit(target_edge - rim.mean(axis=0))
+            # Roll a curved visual needle through the paired site, then lift
+            # it away once the stitch has been drawn into position.
+            progress = elapsed / max(1, clip.clock_step - 1)
+            vertical = np.array([0, 0, 1])
+            t = float(np.clip((progress - 0.18) / 0.60, 0, 1))
+            lift = 0.31 * (max(0.0, 1 - progress / 0.18) + max(0.0, (progress - 0.78) / 0.22))
+            tip = (1 - t) * target + t * graft + (lift - 0.10 * np.sin(np.pi * t)) * vertical
+            angle = np.linspace(0, 2.15, 22)
+            arc = tip + 0.32 * (np.sin(angle)[:, None] * radial +
+                                (1 - np.cos(angle))[:, None] * vertical)
+            needle.append(arc)
+    return (*rows, needle)
 
 def feedback(recording, case, finding, region):
     expected_finding, expected_region, explanation = ANSWERS[case]

@@ -8,10 +8,14 @@ Regenerate the previews with `run.sh export`. The output directory contains a cl
 
 ## Walk through the exercise
 
-1. Select **Reference** and click **Play**. Watch the graft approach, attach at the heel and toe, and close around the rim.
-2. Use **Prepared**, **Aligned**, **Anchored**, and **Closing** to jump to specific phases. Use the **Frame** slider for closer inspection. **Pause** holds the current frame, and **Reset** returns to the start.
-3. In the Newton viewer, use **Seam close-up** to inspect the stitches and **Overview** to return to the full vessels. Toggle **Angle guides** to see the parallel runs and the local junction angle. Switch to **Cutaway** to look inside. The cutaway hides rendered faces only. The replay data and measurements come from the complete simulated walls.
+1. Select **Reference** and click **Play**. The two rims have matching clock labels. At each hour, a curved needle animation crosses the paired site and a rendered stitch follows as the simulated wall constraints tighten.
+2. Use **Prepared**, **Aligned**, **First stitch**, and **Next stitch** to jump to specific phases. Use the **Frame** slider for closer inspection. **Pause** holds the current frame, and **Reset** returns to the start.
+3. In the Newton viewer, use **Clock view** to see the rims from above and **Advance hour** to pause at the start of the next stitch. Turn **Half-speed replay** off for normal playback speed. Use **Seam close-up** to inspect the stitches and **Overview** to return to the full vessels. Toggle **Angle guides** to see the parallel runs and the local junction angle. Switch to **Cutaway** to look inside. The cutaway hides rendered faces only. The replay data and measurements come from the complete simulated walls.
 4. Compare **Cases A–C** with the reference. Inspect the exterior first, then the cutaway. Select a **Finding** and **Location** before clicking **Reveal feedback**. The viewer jumps to a diagnostic frame and highlights the affected region or sampled cross-section.
+
+### Clock orientation
+
+Blue numerals mark the **target**, and gold numerals mark the **conduit**. Look down on the target opening with the proximal end at the top. **12 is proximal**, **6 is distal**, and matching numbers on the two rims identify each pair. The reference replay visits **12 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11**, with one visible stitch per hour. The near-side gap case intentionally skips 8, 9, and 10. Toggle **Clock labels** for an unobstructed seam view. Use `run.sh export` to generate a side-by-side clock diagram and a labeled replay.
 
 > **Instructor prompt.** Ask which case looks closed from outside but has a smaller opening inside. Have the learner explain what changed and which view or measurement supports their answer.
 
@@ -49,7 +53,7 @@ Use `view-native` for the verified Newton OpenGL desktop path. The same exercise
 ## How the simulation works
 
 - **Geometry.** The target wall follows a straight cylinder with a preformed oval side opening. The graft wall follows a smooth centerline from a parallel upstream run into a flared mouth. Each vessel starts with a synthetic **0.3 mm wall thickness**. The target lumen is **3.0 mm** across and the graft shaft lumen is **2.36 mm** across. The nominal opening is **5.6 mm axially × 2.5 mm circumferentially** in the target surface coordinates. The two rims have matching ordered samples, grouped into heel, toe, near side, and far side.
-- **Deformation and closure.** Both walls have tetrahedral volume meshes. Newton VBD computes deformation and wall contact. The target is supported at its ends. The graft starts with its mouth tilted and unrolls as a scripted upstream support brings the walls together. Compliant springs attach paired rim nodes, starting at the heel and toe. Each visible stitch spans two points on the moving exterior surfaces. The viewer draws a subset at approximately even intervals along the rim and adds small knot tails at the target-side bites. The runtime uses SI units internally and writes replay positions in millimeters.
+- **Deformation and closure.** Both walls have tetrahedral volume meshes. Newton VBD computes deformation and wall contact. The target is supported at its ends. The graft starts with its mouth tilted and unrolls as a scripted upstream support brings the walls together. Compliant springs at neighboring rim nodes activate in groups assigned to the closest numbered site. Each visible stitch spans two points on the moving exterior surfaces, with one stitch per active hour and small knot tails at the target-side bites. The curved needle follows a scripted path through the paired positions. The runtime uses SI units internally and writes replay positions in millimeters.
 - **Replay.** The solver records wall positions and active seam constraints. Playback and scrubbing read saved frames, so revisiting a frame shows the same geometry. The blue angle guides show the designed reference angle. The reported settled angle comes from the deformed graft geometry relative to the target axis.
 - **Scope.** This is a synthetic geometry and error-recognition exercise. It uses illustrative material settings, preformed openings, scripted closure, and a staged constriction. Blood flow, leakage under pressure, cutting, needle puncture, and thread or knot mechanics are outside the model.
 
@@ -57,12 +61,12 @@ Use `view-native` for the verified Newton OpenGL desktop path. The same exercise
 
 | Case | Final mean seam gap | Final near-side mean gap | Minimum sampled lumen area |
 | --- | ---: | ---: | ---: |
-| Reference | 0.088 mm | 0.063 mm | 4.35 mm² |
+| Reference | 0.062 mm | 0.062 mm | 4.35 mm² |
 | A · Opening mismatch | 0.089 mm | 0.078 mm | 4.36 mm² |
-| B · Residual seam gap | 0.166 mm | 0.391 mm | 4.35 mm² |
-| C · Lumen narrowing | 0.090 mm | 0.064 mm | 3.19 mm² |
+| B · Residual seam gap | 0.146 mm | 0.422 mm | 4.35 mm² |
+| C · Lumen narrowing | 0.064 mm | 0.063 mm | 3.19 mm² |
 
-The nominal mean seam gap decreased by **92%** from alignment, and the settled junction angle was **46.9°**. Case C reduced the minimum sampled area by about **27%** compared with the reference while changing the exterior mean seam gap by about **0.0025 mm**. The nominal run at half the timestep closed to a mean gap of **0.062 mm**, compared with **0.088 mm** at the default timestep.
+The nominal mean seam gap decreased by **94%** from alignment, and the settled junction angle was **46.0°**. Case C reduced the minimum sampled area by about **27%** compared with the reference while changing the exterior mean seam gap by about **0.0021 mm**. The half-timestep run is recorded separately in `nominal-half-step.json`.
 
 **Seam gap** is the distance between paired rim vertices, averaged across the full seam or within one region. **Lumen area** is the area enclosed by a closed section of the simulated inner wall. The reported minimum is taken over the same set of planes in intact wall segments near the seam. Open or invalid contours are flagged. A small seam gap describes geometric closure. It cannot establish leak-tightness or blood flow.
 
@@ -86,11 +90,11 @@ Set `I4H_ANASTOMOSIS_OUTPUT` to use a separate output directory. Reuse the same 
 | Generated file | Contents |
 | --- | --- |
 | `<preset>-vessels.npz` | Separate rest meshes, tetrahedra, surface faces, rim and support indices, and region labels. |
-| `<preset>.npz` | Recorded wall positions, surface topology, frame rate, phase markers, and seam activation for replay. |
+| `<preset>.npz` | Recorded wall positions, surface topology, frame rate, phase markers, clock correspondence and timing, and seam activation for replay. |
 | `<preset>.json` | Solver settings, seam measurements, sampled areas and locations, diagnostic frame, and geometric checks. |
 | `validation.json` | Pass or fail for each headless acceptance check. |
 | `native-viewer-check.json` | Results of the Newton OpenGL desktop smoke test. |
-| `geometry-preview/` | Software-rendered exterior and feedback views, angle guides, close-ups of the graft mouth and seam, and the nominal replay video. |
+| `geometry-preview/` | Software-rendered exterior and feedback views, angle guides, the stitch-clock diagram, close-ups of the graft mouth and seam, and the annotated nominal replay video. |
 | `evidence/` | Isaac Sim viewport captures when generated with `capture`. |
 
 ## Troubleshooting

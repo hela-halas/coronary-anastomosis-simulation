@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from clock_sequence import HOURS, START, STEP, activation, locations
 from geometry import APPROACH, RADIUS, build, graft_tangent, tangent_angle
 from measurements import contour_area, geometry_summary
 from replay import render_stitches, stitch_samples
@@ -61,6 +62,22 @@ class VesselGeometryTests(unittest.TestCase):
             self.assertAlmostEqual(np.linalg.norm(path[-1] - graft_anchor), 0.04)
         recording.active[0] = 0
         self.assertEqual(render_stitches(recording, 0), [])
+
+    def test_clock_pairs_and_activation_order(self):
+        rim = self.target.points[self.target.rim]
+        anchors, groups = locations(rim)
+        self.assertEqual(len(np.unique(anchors)), len(HOURS))
+        self.assertEqual(anchors[0], np.argmin(rim[:, 0]))
+        self.assertEqual(anchors[6], np.argmax(rim[:, 0]))
+        self.assertGreater(rim[anchors[3], 1], 0)
+        self.assertLess(rim[anchors[9], 1], 0)
+        np.testing.assert_array_equal(groups[anchors], np.arange(12))
+        omitted = np.zeros(len(rim), dtype=bool)
+        for index in range(12):
+            state = activation(START + index * STEP + 10, groups, omitted)[anchors]
+            np.testing.assert_allclose(state, np.arange(12) <= index)
+        omitted[groups == 9] = True
+        self.assertEqual(activation(START + 12 * STEP, groups, omitted)[anchors[9]], 0)
 
     def test_lumen_contour(self):
         area = contour_area(self.target.points, self.target.inner_faces, [3.51, 0, 0], [1, 0, 0])
